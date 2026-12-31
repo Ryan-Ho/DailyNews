@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>香港每日 40 条</title>
+<style>
+  :root{
+    --bg:#f6f7f9;--card:#fff;--text:#1a1a1a;--muted:#666;
+    --accent:#c8102e;--line:#e6e8eb;--tag-bg:#fdecee;--tag-text:#c8102e;
+    --shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#121417;--card:#1b1e23;--text:#e8eaed;--muted:#9aa0a6;
+      --accent:#ff6b81;--line:#2a2e35;--tag-bg:#3a1f24;--tag-text:#ff8fa0;
+      --shadow:0 1px 3px rgba(0,0,0,.4);}
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+    background:var(--bg);color:var(--text);line-height:1.65;padding-bottom:64px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:0 16px}
+
+  header{background:linear-gradient(135deg,#c8102e,#8f0a20);color:#fff;padding:26px 0 22px;margin-bottom:18px}
+  header h1{font-size:clamp(19px,5vw,25px);font-weight:700;letter-spacing:.5px}
+  .datebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}
+  .bigdate{font-size:clamp(17px,4.5vw,21px);font-weight:600;letter-spacing:.5px}
+  .bigdate small{font-size:13px;font-weight:400;opacity:.82;margin-left:6px}
+  .arch-btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none;
+    background:rgba(255,255,255,.18);color:#fff;padding:6px 14px;border-radius:999px;
+    font-size:13px;transition:.2s;backdrop-filter:blur(4px)}
+  .arch-btn:hover{background:rgba(255,255,255,.3)}
+  .stats{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .stat{background:rgba(255,255,255,.16);border-radius:8px;padding:5px 11px;font-size:12.5px}
+
+  nav{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:16px}
+  nav .wrap{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  nav a{flex:none;text-decoration:none;color:var(--text);background:var(--card);
+    border:1px solid var(--line);padding:7px 16px;border-radius:999px;font-size:14px;transition:.2s;white-space:nowrap}
+  nav a:hover,nav a.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  .section-title{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin:30px 0 14px}
+  .section-title::before{content:"";width:4px;height:20px;border-radius:2px;background:var(--accent)}
+  .section-title .count{font-size:13px;font-weight:400;color:var(--muted)}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:18px 20px;margin-bottom:14px;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
+  .card:hover{transform:translateY(-2px);box-shadow:0 4px 20px rgba(0,0,0,.09)}
+  .card-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+  .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--tag-bg);color:var(--tag-text);
+    font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
+  .card h3{font-size:16px;font-weight:600;line-height:1.45;flex:1}
+  .card p{font-size:14.5px;opacity:.88;margin:6px 0 0 36px}
+  .why{margin:10px 0 0 36px;padding:10px 14px;border-left:3px solid var(--accent);
+    background:var(--tag-bg);border-radius:0 8px 8px 0;font-size:13.5px;opacity:.94}
+  .why strong{color:var(--accent);font-weight:600}
+  .meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0 36px;font-size:12.5px;color:var(--muted)}
+  .meta a{color:var(--accent);text-decoration:none}
+  .meta a:hover{text-decoration:underline}
+  .badge{display:inline-block;padding:2px 9px;border-radius:6px;background:var(--tag-bg);color:var(--tag-text);font-size:12px;font-weight:500}
+
+  .empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;
+    padding:48px 24px;text-align:center;color:var(--muted);margin-bottom:14px}
+  .empty .icon{font-size:38px;margin-bottom:12px;opacity:.5}
+  .empty h3{font-size:16px;color:var(--text);margin-bottom:8px;font-weight:600}
+  .empty p{font-size:14px;line-height:1.7}
+  .empty a{display:inline-block;margin-top:16px;color:#fff;background:var(--accent);
+    text-decoration:none;padding:8px 20px;border-radius:999px;font-size:14px}
+
+  .totop{position:fixed;right:18px;bottom:22px;width:44px;height:44px;border-radius:50%;
+    background:var(--accent);color:#fff;border:none;font-size:18px;cursor:pointer;
+    box-shadow:0 4px 14px rgba(200,16,46,.4);display:none;align-items:center;justify-content:center}
+  .totop.show{display:flex}
+
+  footer{text-align:center;font-size:12.5px;color:var(--muted);margin-top:36px;padding-top:20px;border-top:1px solid var(--line)}
+
+  @media (max-width:600px){
+    .card{padding:15px 16px;border-radius:10px}
+    .card h3{font-size:15px}
+    .card p,.why,.meta{margin-left:0}
+    .num{width:24px;height:24px;font-size:12px}
+    header{padding:20px 0 16px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>香港每日 40 条</h1>
+    <div class="datebar">
+      <div class="bigdate" id="bigDate">加载中…</div>
+      <a class="arch-btn" href="archive.html">📅 查看往日</a>
+    </div>
+    <div class="stats">
+      <span class="stat">民生 20 · 大事 20</span>
+      <span class="stat">约 5 分钟读完</span>
+      <span class="stat">每日自动更新</span>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="wrap">
+    <a href="#livelihood" class="active">🏠 民生 20</a>
+    <a href="#major">📌 大事 20</a>
+    <a href="#top">↑ 顶部</a>
+  </div>
+</nav>
+
+<div class="wrap" id="top">
+  <div id="content"></div>
+  <footer>
+    本页由 GitHub Actions 每日自动生成 · 数据来自公开 RSS 与新闻列表页<br>
+    仅供个人速览，版权归原媒体所有
+  </footer>
+</div>
+
+<button class="totop" id="totop" aria-label="回到顶部">↑</button>
+
+<script>
+const WEEK = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+
+function fmtDate(str){
+  const d = new Date(str + 'T00:00:00+08:00');
+  return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+}
+
+function getParam(name){
+  return new URLSearchParams(location.search).get(name);
+}
+
+function todayStr(){
+  const now = new Date(Date.now() + 8 * 3600 * 1000); // HKT
+  return now.toISOString().slice(0,10);
+}
+
+function renderEmpty(dateStr, isToday){
+  return `
+    <div class="empty">
+      <div class="icon">📭</div>
+      <h3>当日新闻没数据</h3>
+      <p>${fmtDate(dateStr)} 没有抓到新闻记录。<br>可能是当日抓取失败，或该日期尚未生成。</p>
+      ${isToday ? '' : '<a href="./">返回今天</a>'}
+    </div>`;
+}
+
+function renderCard(item, idx){
+  return `
+    <article class="card">
+      <div class="card-head">
+        <span class="num">${idx}</span>
+        <h3>${item.title || '（无标题）'}</h3>
+      </div>
+      ${item.summary ? `<p>${item.summary}</p>` : ''}
+      ${item.why ? `<div class="why"><strong>为什么重要：</strong>${item.why}</div>` : ''}
+      <div class="meta">
+        ${item.tag ? `<span class="badge">${item.tag}</span>` : ''}
+        ${item.source ? `<span>来源：${item.source}</span>` : ''}
+        ${item.link ? `<a href="${item.link}" target="_blank" rel="noopener">原文 →</a>` : ''}
+      </div>
+    </article>`;
+}
+
+async function load(dateStr){
+  const bigDate = document.getElementById('bigDate');
+  const content = document.getElementById('content');
+  const d = new Date(dateStr + 'T00:00:00+08:00');
+  const isToday = dateStr === todayStr();
+
+  bigDate.innerHTML = `${fmtDate(dateStr)}<small>${WEEK[d.getDay()]}${isToday ? ' · 今天' : ''}</small>`;
+
+  try{
+    const res = await fetch(`data/${dateStr}.json`, {cache:'no-store'});
+    if(!res.ok) throw new Error('no data');
+    const json = await res.json();
+    const lv = json.livelihood || [];
+    const mj = json.major || [];
+
+    if(lv.length === 0 && mj.length === 0){
+      content.innerHTML = renderEmpty(dateStr, isToday);
+      return;
+    }
+
+    content.innerHTML = `
+      <h2 class="section-title" id="livelihood">民生 20 <span class="count">— 与你日常生活直接相关</span></h2>
+      <div>${lv.length ? lv.map((x,i)=>renderCard(x,i+1)).join('') : renderEmpty(dateStr,isToday)}</div>
+      <h2 class="section-title" id="major">大事 20 <span class="count">— 城市与政策层面</span></h2>
+      <div>${mj.length ? mj.map((x,i)=>renderCard(x,i+1)).join('') : renderEmpty(dateStr,isToday)}</div>
+    `;
+  }catch(e){
+    content.innerHTML = renderEmpty(dateStr, isToday);
+  }
+}
+
+// 导航高亮 + 回到顶部
+window.addEventListener('scroll', () => {
+  const secs = [...document.querySelectorAll('.section-title')];
+  let cur = '';
+  secs.forEach(s => { if(window.scrollY >= s.offsetTop - 130) cur = s.id; });
+  document.querySelectorAll('nav a[href^="#"]').forEach(a =>
+    a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+  document.getElementById('totop').classList.toggle('show', window.scrollY > 320);
+}, {passive:true});
+
+document.getElementById('totop').onclick = () => window.scrollTo({top:0,behavior:'smooth'});
+
+// 初始化
+load(getParam('date') || todayStr());
+</script>
+</body>
+</html>
