@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import os, re, json, glob
+import os, re, json, glob, time
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
-import feedparser, requests
+import requests
 from bs4 import BeautifulSoup
 
 HKT = timezone(timedelta(hours=8))
@@ -12,43 +12,19 @@ DATA_DIR = "data"
 KEEP_DAYS = 30
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 
-# 每个源给多个候选地址，RSS 优先，list=网页列表页兜底
+# 已验证可用地址。proxy=True 表示走 rss2json 代理绕反爬
 FEEDS = [
     # ---- 民生 ----
-    {"name":"RTHK港闻","try":[
-        {"t":"rss","u":"https://rthk9.rthk.hk/rthk/news/rss/c_expressnews_newsonline.xml"},
-        {"t":"rss","u":"https://news.rthk.hk/rthk/en/rss/local.xml"},
-    ],"bucket":"livelihood"},
-    {"name":"政府新闻","try":[
-        {"t":"rss","u":"https://www.news.gov.hk/tc/rss/pressreleases.xml"},
-        {"t":"rss","u":"https://www.info.gov.hk/gia/general/rss/tc.xml"},
-    ],"bucket":"livelihood"},
-    {"name":"on.cc","try":[
-        {"t":"rss","u":"https://on.cc/rss/on.xml"},
-        {"t":"list","u":"https://on.cc/tag/%E9%A6%99%E6%B8%AF%E6%96%B0%E8%81%9E","sel":"a[href*='/news/']"},
-    ],"bucket":"livelihood"},
-    {"name":"头条日报","try":[
-        {"t":"rss","u":"https://www.stheadline.com/rss/local"},
-        {"t":"rss","u":"https://www.stheadline.com/rss/china"},
-        {"t":"list","u":"https://www.stheadline.com/local","sel":"a[href*='/article/']"},
-    ],"bucket":"livelihood"},
+    {"name":"RTHK本地","url":"https://rthk.hk/rthk/news/rss/c_expressnews_clocal.xml","proxy":False,"bucket":"livelihood"},
+    {"name":"政府公报","url":"https://www.info.gov.hk/gia/rss/general_zh.xml","proxy":False,"bucket":"livelihood"},
+    {"name":"新闻网速递","url":"https://www.news.gov.hk/tc/common/html/ticker.rss.xml","proxy":False,"bucket":"livelihood"},
     # ---- 大事 ----
-    {"name":"香港01","try":[
-        {"t":"rss","u":"https://rsshub.app/hk01/realtime"},
-        {"t":"list","u":"https://www.hk01.com/即時新聞","sel":"a[href*='/article/']"},
-    ],"bucket":"major"},
-    {"name":"明报","try":[
-        {"t":"rss","u":"https://rsshub.app/mingpao/news"},
-        {"t":"list","u":"https://news.mingpao.com/pns/%E8%A6%81%E8%81%9E","sel":"a[href*='/article/']"},
-    ],"bucket":"major"},
-    {"name":"大公文汇","try":[
-        {"t":"rss","u":"https://www.tkww.hk/rss/tkww.xml"},
-        {"t":"list","u":"https://www.tkww.hk/tag/香港","sel":"a[href*='/news/']"},
-    ],"bucket":"major"},
-    {"name":"信报","try":[
-        {"t":"rss","u":"https://www.hkej.com/rss/rsslist/hongkong"},
-        {"t":"list","u":"https://www.hkej.com/todaynews","sel":"a[href*='/article/']"},
-    ],"bucket":"major"},
+    {"name":"RTHK大中华","url":"https://rthk.hk/rthk/news/rss/c_expressnews_greaterchina.xml","proxy":False,"bucket":"major"},
+    {"name":"RTHK财经","url":"https://rthk.hk/rthk/news/rss/c_expressnews_cfinance.xml","proxy":False,"bucket":"major"},
+    {"name":"HKET香港","url":"https://www.hket.com/rss/hongkong","proxy":False,"bucket":"major"},
+    # 以下会403，走 rss2json 代理
+    {"name":"香港01即時","url":"https://rsshub.app/hk01/latest","proxy":True,"bucket":"major"},
+    {"name":"明报要闻","url":"https://news.mingpao.com/rss/pns/s00001.xml","proxy":True,"bucket":"major"},
 ]
 
 KW_LIV = ["巴士","小巴","地铁","港铁","加价","医院","急症","轮候","屋苑","管理费","物价","超市","学校","派位","天文台","暴雨","台风","食安","回收","劳工","街市","泊车","电费","水费","租金","公屋","津贴","长者","儿童"]
@@ -79,58 +55,64 @@ def score(t,s,b):
     kws = KW_LIV if b=="livelihood" else KW_MAJ
     return sum(1 for k in kws if k in (t+" "+s))
 
-def ptime(e):
-    for k in ("published_parsed","updated_parsed"):
-        tp = e.get(k)
-        if tp:
-            try: return datetime(*tp[:6],tzinfo=timezone.utc).astimezone(HKT)
-            except: pass
-    for k in ("published","updated"):
-        raw = e.get(k)
-        if raw:
-            try: return parsedate_to_datetime(raw).astimezone(HKT)
-            except: pass
-    return None
-
-def fetch_rss(url, bucket, name):
-    out=[]
-    r=requests.get(url,headers=UA,timeout=15); r.raise_for_status()
-    d=feedparser.parse(r.content)
-    for e in d.entries[:30]:
-        dt=ptime(e)
-        if dt and dt.strftime("%Y-%m-%d")!=TODAY: continue
-        t=clean(e.get("title",""))
-        if not t: continue
-        s=trunc(e.get("summary") or e.get("description") or "")
-        out.append({"title":t,"summary":s,"link":e.get("link",""),"source":name,"bucket":bucket,"_score":score(t,s,bucket)})
-    return out
-
-def fetch_list(url, sel, bucket, name):
-    out=[]
-    r=requests.get(url,headers=UA,timeout=15); r.raise_for_status()
-    soup=BeautifulSoup(r.text,"html.parser")
-    for a in soup.select(sel)[:25]:
-        t=clean(a.get_text())
-        href=a.get("href","")
-        if not t or len(t)<6: continue
-        if href.startswith("/"):
-            from urllib.parse import urljoin
-            href=urljoin(url,href)
-        out.append({"title":t,"summary":"","link":href,"source":name,"bucket":bucket,"_score":score(t,"",bucket)})
-    return out
+def parse_dt(s):
+    if not s: return None
+    try:
+        return parsedate_to_datetime(s).astimezone(HKT)
+    except:
+        try:
+            return datetime.fromisoformat(s.replace("Z","+00:00")).astimezone(HKT)
+        except:
+            return None
 
 def fetch(cfg):
-    for c in cfg["try"]:
-        try:
-            if c["t"]=="rss":
-                got=fetch_rss(c["u"],cfg["bucket"],cfg["name"])
-            else:
-                got=fetch_list(c["u"],c.get("sel","a"),cfg["bucket"],cfg["name"])
-            print(f"{cfg['name']} [{c['t']}]: {len(got)}")
-            if got: return got
-        except Exception as ex:
-            print(f"[skip] {cfg['name']} {c['t']} {c['u']}: {ex}")
-    return []
+    out=[]
+    url = cfg["url"]
+    try:
+        if cfg.get("proxy"):
+            # 走 rss2json 代理，绕开 403
+            api = "https://api.rss2json.com/v1/api.json?rss_url=" + requests.utils.quote(url, safe="")
+            r = requests.get(api, headers=UA, timeout=20)
+            r.raise_for_status()
+            data = r.json()
+            if data.get("status") != "ok":
+                print(f"[skip] {cfg['name']} rss2json: {data.get('message')}")
+                return []
+            items = data.get("items", [])[:30]
+            for it in items:
+                dt = parse_dt(it.get("pubDate") or it.get("published"))
+                if dt and dt.strftime("%Y-%m-%d") != TODAY: continue
+                t = clean(it.get("title",""))
+                if not t: continue
+                s = trunc(it.get("description") or it.get("content") or "")
+                out.append({"title":t,"summary":s,"link":it.get("link",""),"source":cfg["name"],"bucket":cfg["bucket"],"_score":score(t,s,cfg["bucket"])})
+        else:
+            # 直连 RSS
+            r = requests.get(url, headers=UA, timeout=15)
+            r.raise_for_status()
+            import feedparser
+            d = feedparser.parse(r.content)
+            for e in d.entries[:30]:
+                dt=None
+                for k in ("published_parsed","updated_parsed"):
+                    tp=e.get(k)
+                    if tp:
+                        try: dt=datetime(*tp[:6],tzinfo=timezone.utc).astimezone(HKT)
+                        except: pass
+                        break
+                if not dt:
+                    for k in ("published","updated"):
+                        dt=parse_dt(e.get(k))
+                        if dt: break
+                if dt and dt.strftime("%Y-%m-%d")!=TODAY: continue
+                t=clean(e.get("title",""))
+                if not t: continue
+                s=trunc(e.get("summary") or e.get("description") or "")
+                out.append({"title":t,"summary":s,"link":e.get("link",""),"source":cfg["name"],"bucket":cfg["bucket"],"_score":score(t,s,cfg["bucket"])})
+        print(f"{cfg['name']}: {len(out)}")
+    except Exception as ex:
+        print(f"[skip] {cfg['name']}: {ex}")
+    return out
 
 def dedupe(items):
     seen,out=set(),[]
@@ -144,12 +126,12 @@ def main():
     os.makedirs(DATA_DIR,exist_ok=True)
     all_items=[]
     for cfg in FEEDS:
-        all_items+=fetch(cfg)
+        all_items+=fetch(cfg); time.sleep(1)
     all_items=dedupe(all_items)
     lv=sorted([x for x in all_items if x["bucket"]=="livelihood"],key=lambda x:-x["_score"])[:20]
     mj=sorted([x for x in all_items if x["bucket"]=="major"],key=lambda x:-x["_score"])[:20]
     def fin(l,b):
-        return [{"title":x["title"],"summary":x["summary"] or "（列表页仅标题，请点原文）","why":"与你日常相关，值得留意具体安排。" if b=="livelihood" else "属城市政策层面变化，可能影响后续走向。","tag":guess_tag(x["title"]),"source":x["source"],"link":x["link"]} for x in l]
+        return [{"title":x["title"],"summary":x["summary"] or "（请点原文查看）","why":"与你日常相关，值得留意具体安排。" if b=="livelihood" else "属城市政策层面变化，可能影响后续走向。","tag":guess_tag(x["title"]),"source":x["source"],"link":x["link"]} for x in l]
     payload={"date":TODAY,"generated_at":datetime.now(HKT).isoformat(),"livelihood":fin(lv,"livelihood"),"major":fin(mj,"major")}
     p=os.path.join(DATA_DIR,f"{TODAY}.json")
     json.dump(payload,open(p,"w",encoding="utf-8"),ensure_ascii=False,indent=2)
